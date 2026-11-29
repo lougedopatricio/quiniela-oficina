@@ -13,7 +13,7 @@ test('las migraciones se aplican sobre un Postgres limpio', async () => {
     `select count(*)::int as n from information_schema.tables
      where table_schema = 'public' and table_type = 'BASE TABLE'`
   )
-  assert.equal(rows[0].n, 8, 'deberían existir las 8 tablas del esquema')
+  assert.equal(rows[0].n, 9, 'deberían existir las 9 tablas del esquema (la 9.ª, la grada de 0031)')
   await db.close()
 })
 

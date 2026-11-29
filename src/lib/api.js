@@ -1284,3 +1284,105 @@ export function suscribirseAJornada(roundId, alCambiar) {
 
   return () => supabase.removeChannel(canal)
 }
+
+// ---------------------------------------------------------------------------
+// La grada: el chat (0031)
+// ---------------------------------------------------------------------------
+
+// En la edición de muestra la conversación vive solo en esta pestaña.
+const chatDemo = (() => {
+  const j = DEMO.jugadores
+  const rondas = [...DEMO.rounds].sort((a, b) => b.numero - a.numero)
+  const [actual, anterior] = rondas
+  const hace = (min) => new Date(Date.now() - min * 60000).toISOString()
+  const m = (i, quien, ronda, min, texto) => ({
+    id: `demo-${i}`, player_id: quien.id, round_id: ronda?.id ?? null, created_at: hace(min), texto,
+  })
+  return [
+    m(1, j[1], anterior, 60 * 50, '¿Quién se ha atrevido con la X del Getafe? 👀'),
+    m(2, j[2], anterior, 60 * 49, 'Yo. Y no me arrepiento de nada.'),
+    m(3, j[0], anterior, 60 * 30, 'Doce aciertos y el pleno al revés. Como siempre 🫠'),
+    m(4, j[3], actual, 60 * 20, 'Nueva jornada, nueva ilusión ⚽🔥'),
+    m(5, j[1], actual, 60 * 3, 'El bote ya da para cena de equipo, ¿no?'),
+    m(6, j[4], actual, 25, 'Si gano invito yo a churros 🍩'),
+  ]
+})()
+
+function conAutorYJornada(filas, jugadores, rondas) {
+  const porJugador = Object.fromEntries(jugadores.map(p => [p.id, p]))
+  const porRonda = Object.fromEntries(rondas.map(r => [r.id, r.numero]))
+  return filas.map(f => ({
+    ...f,
+    nombre: nombreVisible(porJugador[f.player_id]),
+    avatar_url: porJugador[f.player_id]?.avatar_url ?? null,
+    jornada: f.jornada ?? porRonda[f.round_id] ?? null,
+  }))
+}
+
+/**
+ * Los últimos mensajes, del más antiguo al más nuevo. `antesDe` (una fecha)
+ * pide los anteriores a esa, para «Ver mensajes anteriores».
+ */
+export async function getChat({ antesDe = null, limite = 100 } = {}) {
+  if (MODO_DEMO) {
+    const filas = chatDemo.filter(m => !antesDe || m.created_at < antesDe).slice(-limite)
+    return conAutorYJornada(filas, DEMO.jugadores, DEMO.rounds)
+  }
+  let q = supabase.from('chat_mensajes')
+    .select('id, player_id, round_id, texto, created_at, players(nombre, apodo, avatar_url), rounds(numero)')
+    .order('created_at', { ascending: false })
+    .limit(limite)
+  if (antesDe) q = q.lt('created_at', antesDe)
+  const { data, error } = await q
+  if (error) {
+    throw new Error(/chat_mensajes|schema cache/i.test(error.message)
+      ? 'Falta ejecutar en Supabase la migración 0031 (la grada).'
+      : error.message)
+  }
+  return data.reverse().map(f => ({
+    id: f.id, player_id: f.player_id, round_id: f.round_id, texto: f.texto, created_at: f.created_at,
+    nombre: nombreVisible(f.players), avatar_url: f.players?.avatar_url ?? null, jornada: f.rounds?.numero ?? null,
+  }))
+}
+
+export async function enviarAlChat(playerId, texto) {
+  const limpio = String(texto ?? '').trim()
+  if (!limpio) return
+  if (limpio.length > 500) throw new Error('Como mucho 500 caracteres.')
+  if (MODO_DEMO) {
+    const ultima = [...DEMO.rounds].sort((a, b) => b.numero - a.numero)[0]
+    chatDemo.push({ id: `demo-${Date.now()}`, player_id: playerId, round_id: ultima?.id ?? null, created_at: new Date().toISOString(), texto: limpio })
+    return
+  }
+  const { error } = await supabase.from('chat_mensajes').insert({ player_id: playerId, texto: limpio })
+  if (error) throw new Error(error.message)
+}
+
+export async function borrarDelChat(id) {
+  if (MODO_DEMO) {
+    const i = chatDemo.findIndex(m => m.id === id)
+    if (i >= 0) chatDemo.splice(i, 1)
+    return
+  }
+  const { error } = await supabase.from('chat_mensajes').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+/** Avisa de cualquier mensaje nuevo o borrado. Devuelve la función para dejar de escuchar. */
+export function escucharChat(alCambiar) {
+  if (MODO_DEMO) return () => {}
+  const canal = supabase
+    .channel(`la-grada-${Math.random().toString(36).slice(2)}`)   // uno por quien escucha
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_mensajes' }, alCambiar)
+    .subscribe()
+  return () => { supabase.removeChannel(canal) }
+}
+
+/** Cuántos mensajes de otros hay desde `desde` (para el aviso del menú). */
+export async function contarChatDesde(desde, playerId) {
+  if (MODO_DEMO) return chatDemo.filter(m => m.created_at > desde && m.player_id !== playerId).length
+  let q = supabase.from('chat_mensajes').select('id', { count: 'exact', head: true }).gt('created_at', desde)
+  if (playerId) q = q.neq('player_id', playerId)
+  const { count, error } = await q
+  return error ? 0 : (count ?? 0)
+}

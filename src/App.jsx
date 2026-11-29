@@ -13,6 +13,7 @@ import { MODO_DEMO } from './lib/supabase.js'
 import { useSesion, salir, establecerPassword } from './lib/sesion.js'
 import { Cargando } from './components/ui.jsx'
 import { useCuentasSinFicha } from './lib/avisos.js'
+import { useNoLeidos } from './lib/grada.js'
 
 // Toda la trastienda se carga aparte. El importador arrastra SheetJS, que pesa
 // más que el resto de la app junta, y el panel entero solo lo abre el
@@ -28,6 +29,7 @@ const ImprimirBoletos = lazy(() => import('./pages/admin/ImprimirBoletos.jsx'))
 const CrearQuiniela = lazy(() => import('./pages/admin/CrearQuiniela.jsx'))
 const Mensajes = lazy(() => import('./pages/admin/Mensajes.jsx'))
 const Cuentas = lazy(() => import('./pages/admin/Cuentas.jsx'))
+const Grada = lazy(() => import('./pages/Grada.jsx'))
 
 const SECCIONES = [
   { a: '/',         txt: 'Portada' },
@@ -36,6 +38,7 @@ const SECCIONES = [
   { a: '/jornadas', txt: 'Jornadas' },
   { a: '/bote',     txt: 'El bote' },
   { a: '/saldos',   txt: 'Caja' },
+  { a: '/grada',    txt: 'La grada' },
   { a: '/perfil',   txt: 'Mi expediente' },
 ]
 
@@ -60,6 +63,7 @@ export default function App() {
   // Quien ha entrado y no tiene ficha no juega hasta que el administrador lo
   // asigne: se le avisa en todas las páginas hasta que no quede ninguno.
   const sinFicha = useCuentasSinFicha(verAdmin && !sesion.cargando, pathname)
+  const noLeidos = useNoLeidos(MODO_DEMO ? null : sesion.jugador?.id ?? null, pathname === '/grada')
 
   if (sesion.recuperando) return <PantallaRecuperacion />
 
@@ -97,6 +101,7 @@ export default function App() {
             <NavLink key={s.a} to={s.a} end={s.a === '/'}
                      className={({ isActive }) => (isActive ? 'activo' : '')}>
               {s.txt}
+              {s.a === '/grada' && noLeidos > 0 && <span className="contador-aviso" title="Mensajes nuevos en la grada">{noLeidos > 99 ? '99+' : noLeidos}</span>}
             </NavLink>
           ))}
           {verAdmin && (
@@ -140,6 +145,7 @@ export default function App() {
           <Route path="/jornada/:id"    element={<Jornada />} />
           <Route path="/bote"           element={<Bote />} />
           <Route path="/saldos"         element={<Saldos />} />
+          <Route path="/grada"          element={<Suspense fallback={<Cargando filas={6} />}><Grada /></Suspense>} />
           <Route path="/perfil"         element={<Perfil />} />
           <Route path="/perfil/:id"     element={<Perfil />} />
           <Route path="/entrar"         element={<Entrar />} />
