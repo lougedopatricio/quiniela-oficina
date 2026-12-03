@@ -1,6 +1,5 @@
 // Todo el dinero circula en céntimos enteros. Estas son las únicas funciones
 // que lo convierten a texto, para que no haya dos formatos distintos por ahí.
-
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
 
 export const euros = (cents) => eur.format((cents ?? 0) / 100)
