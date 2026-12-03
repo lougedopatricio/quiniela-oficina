@@ -129,3 +129,17 @@ test('resultados breve y sin tabla siguen diciendo ganador, premio y bote', () =
   assert.match(t, /Bote: 20 €/)
   assert.doesNotMatch(t, /Carla — 1/)
 })
+
+test('si la jornada no tiene trofeos, gana quien más aciertos tiene (y no «0 aciertos»)', () => {
+  const t = mensajeResultados({
+    jornada: { numero: 11, premio_cents: 1200 },
+    boletos: [
+      { nombre: 'Ana', aciertos: 9, es_ganador: false }, { nombre: 'Bruno', aciertos: 9, es_ganador: false },
+      { nombre: 'Carmen', aciertos: 4, es_ganador: false },
+    ],
+    boteDespues: 3000,
+  })
+  assert.match(t, /Ganadores de la semana:\nAna y Bruno con 9 aciertos/)
+  assert.doesNotMatch(t, /con 0 aciertos/)
+  assert.match(t, /Último clasificado: Carmen con 4/)
+})

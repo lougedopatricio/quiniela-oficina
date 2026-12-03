@@ -128,6 +128,9 @@ export default function Mensajes() {
       estilo,
     })
     if (elegida.estado !== 'finalizada') aviso = 'Esta jornada todavía no está liquidada: los aciertos y el ganador pueden cambiar.'
+    else if (columnas.length && !columnas.some(b => b.es_ganador)) {
+      aviso = 'Esta jornada sale como finalizada pero no tiene ganador ni premio repartido: el mensaje pone como ganador a quien más aciertos tiene, pero el dinero no está apuntado. Ejecuta en Supabase la migración 0032 para que se liquide.'
+    }
   }
 
   const texto = editado ?? generado

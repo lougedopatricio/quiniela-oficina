@@ -112,7 +112,7 @@ export function curiosidadesResultados({ partidos = [], boletos = [] }) {
   }
   if (boletos.length >= 2) {
     const max = Math.max(...boletos.map(b => b.aciertos))
-    const aUno = boletos.filter(b => !b.es_ganador && b.aciertos === max - 1).map(b => b.nombre)
+    const aUno = boletos.filter(b => b.aciertos === max - 1).map(b => b.nombre)
     if (aUno.length) out.push(`😬 ${y(aUno)} se ${plural(aUno.length, 'quedó', 'quedaron')} a un solo acierto del premio.`)
     const media = boletos.reduce((a, b) => a + b.aciertos, 0) / boletos.length
     out.push(`📈 Media de la oficina: ${media.toLocaleString('es-ES', { maximumFractionDigits: 1 })} aciertos.`)
@@ -308,7 +308,10 @@ export function mensajeCierre({ jornada, boteAntes, partidos = [], columnas = []
 export function mensajeResultados({ jornada, boletos, botePagado = 0, boteDespues, partidos = [], estilo }) {
   const ordenados = [...boletos].sort((a, b) => b.aciertos - a.aciertos || a.nombre.localeCompare(b.nombre, 'es'))
   const todos = ordenados.map(b => b.aciertos)
-  const ganadores = ordenados.filter(b => b.es_ganador)
+  // Si la jornada no está liquidada no hay trofeos: se cuenta como ganador a
+  // quien más aciertos tiene, en vez de decir «con 0 aciertos» sin nombres.
+  const marcados = ordenados.filter(b => b.es_ganador)
+  const ganadores = marcados.length ? marcados : ordenados.filter(b => b.aciertos === ordenados[0]?.aciertos)
   const minimo = Math.min(...todos)
   const ultimos = ordenados.filter(b => b.aciertos === minimo)
   const repartido = (jornada.premio_cents ?? 0) + botePagado
@@ -331,7 +334,7 @@ export function mensajeResultados({ jornada, boletos, botePagado = 0, boteDespue
       `💰 Bote: ${eurosCorto(boteDespues)}`,
       ...extra.slice(0, 2),
     )
-    if (conTabla) l.push(``, ...ordenados.map(b => `${puestoEn(b.aciertos, todos)}. ${b.nombre} — ${b.aciertos}${b.es_ganador ? ' 🏆' : ''}`))
+    if (conTabla) l.push(``, ...ordenados.map(b => `${puestoEn(b.aciertos, todos)}. ${b.nombre} — ${b.aciertos}${ganadores.includes(b) ? ' 🏆' : ''}`))
     return l.join('\n')
   }
 
@@ -354,7 +357,7 @@ export function mensajeResultados({ jornada, boletos, botePagado = 0, boteDespue
     `${nombresG} con ${aciertosG} aciertos. ${epico ? elige(['¡Leyenda!', '¡Qué olfato!', '¡Chapó!']) : elige(['¡Enhorabuena!', '¡Bien jugado!', '¡Felicidades!'])}`,
     ``,
   )
-  if (ordenados.length > ganadores.length) {
+  if (ordenados.length > ganadores.length && minimo < aciertosG) {
     l.push(`😅 ${ultimos.length === 1 ? 'Último clasificado' : 'Últimos clasificados'}: ${y(ultimos.map(u => u.nombre))} con ${minimo}. ${elige(['¡A por la próxima semana! 💪', '¡La próxima es la buena! 💪', '¡Lo importante es participar! 😉'])}`, ``)
   }
   if (extra.length) l.push(epico ? `🗞️ Lo que nos deja la jornada:` : `🔎 Curiosidades de la jornada:`, ...extra, ``)
@@ -362,7 +365,7 @@ export function mensajeResultados({ jornada, boletos, botePagado = 0, boteDespue
     l.push(`📊 Tabla completa de resultados:`, ``)
     for (const b of ordenados) {
       const puesto = puestoEn(b.aciertos, todos)
-      l.push(`${String(puesto).padStart(2, ' ')}. ${b.nombre} — ${b.aciertos}${b.es_ganador ? ' 🏆' : ''}`)
+      l.push(`${String(puesto).padStart(2, ' ')}. ${b.nombre} — ${b.aciertos}${ganadores.includes(b) ? ' 🏆' : ''}`)
     }
     l.push(``)
   }
