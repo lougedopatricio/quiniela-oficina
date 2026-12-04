@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Ticket, BarChart3, CalendarDays, PiggyBank, Wallet, UserRound, Trophy, Printer } from 'lucide-react'
-import { getTemporada, getBote, getJornadas, getJornada, getClasificacion, numeroDeTiktok, ponerMemeDeLaJornada, ponerMemeDeYoutube, subirMemeImagen } from '../lib/api.js'
+import { getTemporada, getBote, getJornadas, getJornada, getClasificacion, numeroDeTiktok, ponerMemeDeLaJornada, ponerMemeDeYoutube, ponerMemeDeTweet, subirMemeImagen } from '../lib/api.js'
 import { videoDeYoutube, esEnlaceDeYoutube } from '../lib/youtube.js'
+import { numeroDeTweet, esEnlaceDeTweet } from '../lib/tweet.js'
 import { useAsync, Cargando, Vacio, AvisoError, Portada, Destacado, Seccion } from '../components/ui.jsx'
 import { euros, cuentaAtras, fechaHora } from '../lib/formato.js'
 import { useSesion } from '../lib/sesion.js'
@@ -153,7 +154,8 @@ export default function Inicio() {
 }
 
 /**
- * El meme de la semana: una imagen, un TikTok o un vídeo de YouTube (0029).
+ * El meme de la semana: una imagen, un TikTok, un vídeo de YouTube (0029) o
+ * un tweet (0033).
  * Los vídeos van con el reproductor oficial de cada sitio: el
  * vídeo se ve desde allí, no se copia. Solo se guarda su número (0024), y la
  * dirección del reproductor la monta esta página, así que no se puede colar
@@ -170,7 +172,8 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
   const [editando, setEditando] = useState(false)
   const [corto, setCorto] = useState(null)
 
-  const hayMeme = !!(imagen || id || youtube)
+  const [tweet, setTweet] = useState(season.meme_tweet_id ?? null)
+  const hayMeme = !!(imagen || id || youtube || tweet)
   if (!hayMeme && !puedeCambiarlo) return null
 
   async function subirImagen(e) {
@@ -181,7 +184,7 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
     setCorto(null)
     try {
       const url = await subirMemeImagen(season.id, archivo)
-      setImagen(url); setId(null); setYoutube(null); setEditando(false); setAviso(null)
+      setImagen(url); setId(null); setYoutube(null); setTweet(null); setEditando(false); setAviso(null)
     } catch (err) { setAviso(err.message) }
   }
 
@@ -190,16 +193,23 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
     setAviso('Buscando el vídeo…')
     setCorto(null)
     try {
+      if (esEnlaceDeTweet(enlace) || /twitter-tweet/.test(enlace)) {
+        const n = numeroDeTweet(enlace)
+        if (!n) throw new Error('Ese enlace de X no lleva a un post. Abre el post, pulsa «Compartir» → «Copiar enlace» y pégalo aquí.')
+        await ponerMemeDeTweet(season.id, n)
+        setTweet(n); setId(null); setImagen(null); setYoutube(null); setEnlace(''); setEditando(false); setAviso(null)
+        return
+      }
       if (esEnlaceDeYoutube(enlace)) {
         const video = videoDeYoutube(enlace)
         if (!video) throw new Error('Ese enlace de YouTube no lleva a un vídeo. Pega el de «Compartir» del vídeo (youtu.be/…) o la dirección que sale al verlo.')
         await ponerMemeDeYoutube(season.id, video)
-        setYoutube(video); setId(null); setImagen(null); setEnlace(''); setEditando(false); setAviso(null)
+        setYoutube(video); setId(null); setImagen(null); setTweet(null); setEnlace(''); setEditando(false); setAviso(null)
         return
       }
       const nuevo = enlace.trim() ? await numeroDeTiktok(enlace) : null
       await ponerMemeDeLaJornada(season.id, nuevo)
-      setId(nuevo); setImagen(null); setYoutube(null); setEnlace(''); setEditando(false); setAviso(null)
+      setId(nuevo); setImagen(null); setYoutube(null); setTweet(null); setEnlace(''); setEditando(false); setAviso(null)
     } catch (err) {
       setAviso(err.message)
       setCorto(err.enlaceCorto ?? null)
@@ -211,6 +221,8 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
       <div className="rotulo">Meme de la jornada</div>
       {imagen ? (
         <img className="meme-jornada-imagen" src={imagen} alt="Meme de la jornada" loading="lazy" />
+      ) : tweet ? (
+        <TweetIncrustado id={tweet} />
       ) : youtube ? (
         <div className={`meme-jornada-video${youtube.vertical ? '' : ' apaisado'}`}>
           <iframe
@@ -233,15 +245,20 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
           />
         </div>
       ) : (
-        <div className="meme-jornada-vacio">Todavía no hay meme esta semana. Sube una imagen o pega el enlace de un TikTok o de YouTube.</div>
+        <div className="meme-jornada-vacio">Todavía no hay meme esta semana. Sube una imagen o pega el enlace de un TikTok, de YouTube o de un tweet.</div>
       )}
-      {youtube && !imagen && (
+      {tweet && !imagen && (
+        <a href={`https://x.com/i/web/status/${tweet}`} target="_blank" rel="noreferrer" className="meme-jornada-enlace">
+          Verlo en X ↗
+        </a>
+      )}
+      {youtube && !imagen && !tweet && (
         <a href={youtube.vertical ? `https://www.youtube.com/shorts/${youtube.id}` : `https://www.youtube.com/watch?v=${youtube.id}`}
            target="_blank" rel="noreferrer" className="meme-jornada-enlace">
           Verlo en YouTube ↗
         </a>
       )}
-      {id && !imagen && !youtube && (
+      {id && !imagen && !youtube && !tweet && (
         <a href={`https://www.tiktok.com/video/${id}`} target="_blank" rel="noreferrer" className="meme-jornada-enlace">
           Verlo en TikTok ↗
         </a>
@@ -252,7 +269,7 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
             Subir una imagen
             <input type="file" accept="image/*" onChange={subirImagen} style={{ display: 'none' }} />
           </label>
-          <span style={{ fontSize: 11.5, color: 'var(--tinta-3)', textAlign: 'center' }}>o pega un TikTok o un YouTube:</span>
+          <span style={{ fontSize: 11.5, color: 'var(--tinta-3)', textAlign: 'center' }}>o pega un TikTok, un YouTube o un tweet:</span>
           <textarea value={enlace} onChange={e => setEnlace(e.target.value)} rows={2}
                     placeholder="https://www.tiktok.com/@…/video/…  o  https://youtu.be/…" style={{ resize: 'vertical', fontSize: 13 }} />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -263,7 +280,7 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
             {hayMeme && <button type="button" onClick={() => { setEditando(false); setAviso(null) }} style={{ padding: '5px 11px' }}>Cancelar</button>}
           </div>
           <span style={{ fontSize: 11.5, color: 'var(--tinta-3)' }}>
-            TikTok: la dirección completa del vídeo (la que lleva /video/ y un número) o su código de «Insertar». YouTube: cualquier enlace del vídeo, también los Shorts. Solo lo ves tú, que eres administrador.
+            TikTok: la dirección completa del vídeo (la que lleva /video/ y un número) o su código de «Insertar». YouTube: cualquier enlace del vídeo, también los Shorts. Tweet: el enlace del post (x.com/…/status/…). Solo lo ves tú, que eres administrador.
           </span>
         </form>
       ) : (
@@ -284,6 +301,43 @@ function MemeDeLaJornada({ season, puedeCambiarlo }) {
         </div>
       )}
     </aside>
+  )
+}
+
+/**
+ * Un tweet con el visor oficial de X, en un iframe: sin cargar el script de
+ * Twitter en la página. El visor avisa de su altura por postMessage y se le
+ * hace caso solo si el mensaje viene de platform.twitter.com y es de este
+ * mismo tweet.
+ */
+function TweetIncrustado({ id }) {
+  const [alto, setAlto] = useState(520)
+  const marco = useRef(null)
+  useEffect(() => {
+    const alRecibir = (e) => {
+      if (e.origin !== 'https://platform.twitter.com' || e.source !== marco.current?.contentWindow) return
+      let datos = e.data
+      try { if (typeof datos === 'string') datos = JSON.parse(datos) } catch { return }
+      const params = datos?.['twttr.embed']
+      if (params?.method === 'twttr.private.resize') {
+        const h = Number(params.params?.[0]?.height)
+        if (h > 50 && h < 3000) setAlto(Math.ceil(h))
+      }
+    }
+    window.addEventListener('message', alRecibir)
+    return () => window.removeEventListener('message', alRecibir)
+  }, [id])
+  return (
+    <div className="meme-jornada-tweet">
+      <iframe
+        ref={marco}
+        src={`https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&lang=es&theme=light&hideThread=true`}
+        title="Meme de la jornada (post de X)"
+        style={{ height: alto }}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
+    </div>
   )
 }
 

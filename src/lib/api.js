@@ -225,20 +225,35 @@ export async function numeroDeTiktok(enlace) {
 }
 
 // Un meme cada vez: al poner uno se vacían los otros. Si la base aún no
-// tiene las columnas de YouTube (0029), se guarda sin ellas para que el
-// TikTok y la imagen sigan funcionando igual que antes.
-const SIN_MEME = { meme_tiktok_id: null, meme_imagen_url: null, meme_youtube_id: null, meme_youtube_vertical: false }
+// tiene las columnas de YouTube (0029) o del tweet (0033), se guarda sin
+// ellas para que lo que ya funcionaba siga igual.
+const SIN_MEME = {
+  meme_tiktok_id: null, meme_imagen_url: null,
+  meme_youtube_id: null, meme_youtube_vertical: false,
+  meme_tweet_id: null,
+}
+const COLUMNAS_NUEVAS = [
+  { patron: /meme_youtube/, columnas: ['meme_youtube_id', 'meme_youtube_vertical'], falta: 'la migración 0029 (meme de YouTube)' },
+  { patron: /meme_tweet/, columnas: ['meme_tweet_id'], falta: 'la migración 0033 (meme de un tweet)' },
+]
 async function guardarMeme(seasonId, campos) {
-  let { error } = await supabase.from('seasons').update({ ...SIN_MEME, ...campos }).eq('id', seasonId)
-  if (error && /meme_youtube/.test(error.message) && !campos.meme_youtube_id) {
-    const { meme_youtube_id: _a, meme_youtube_vertical: _b, ...sinYoutube } = { ...SIN_MEME, ...campos }
-    ;({ error } = await supabase.from('seasons').update(sinYoutube).eq('id', seasonId))
+  let datos = { ...SIN_MEME, ...campos }
+  for (let intento = 0; intento <= COLUMNAS_NUEVAS.length; intento++) {
+    const { error } = await supabase.from('seasons').update(datos).eq('id', seasonId)
+    if (!error) return
+    const nueva = COLUMNAS_NUEVAS.find(c => c.patron.test(error.message))
+    // Si la que falta es justo la del meme que se quiere poner, no hay arreglo.
+    if (!nueva || nueva.columnas.some(c => campos[c])) {
+      throw new Error(nueva ? `Falta ejecutar en Supabase ${nueva.falta}.` : error.message)
+    }
+    datos = Object.fromEntries(Object.entries(datos).filter(([k]) => !nueva.columnas.includes(k)))
   }
-  if (error) {
-    throw new Error(/meme_youtube/.test(error.message)
-      ? 'Falta ejecutar en Supabase la migración 0029 (meme de YouTube).'
-      : error.message)
-  }
+}
+
+/** Pone un tweet (post de X) como meme de la jornada (0033). */
+export async function ponerMemeDeTweet(seasonId, tweetId) {
+  if (MODO_DEMO) throw new Error('El modo demo no escribe en ninguna base de datos.')
+  await guardarMeme(seasonId, { meme_tweet_id: tweetId })
 }
 
 /** Pone (o quita, con null) el TikTok de la semana. */
