@@ -518,7 +518,7 @@ export async function getJugadores() {
   if (MODO_DEMO) return ok(DEMO.jugadores.map(j => ({ ...j, alias_alternativos: [] })))
   return lanzar(
     await supabase.from('players')
-      .select('id, nombre, alias, alias_alternativos')
+      .select('id, nombre, apodo, alias, alias_alternativos')
       .eq('activo', true).order('nombre')
   )
 }

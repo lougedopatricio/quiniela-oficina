@@ -3,9 +3,14 @@
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
 
-export const euros = (cents) => eur.format((cents ?? 0) / 100)
+// Se redondea al céntimo y se suma 0 antes de formatear: un saldo que sale de
+// una resta puede ser -0 (o -0,001 de arrastrar decimales), e Intl lo pinta
+// como "-0,00 €". Sumar 0 convierte -0 en 0; el redondeo evita el otro caso.
+const aEuros = (cents) => Math.round(Number(cents) || 0) / 100 + 0
 
-export const eurosConSigno = (cents) => (cents > 0 ? '+' : '') + eur.format((cents ?? 0) / 100)
+export const euros = (cents) => eur.format(aEuros(cents))
+
+export const eurosConSigno = (cents) => (aEuros(cents) > 0 ? '+' : '') + eur.format(aEuros(cents))
 
 export const claseDinero = (cents) => (cents > 0 ? 'positivo' : cents < 0 ? 'negativo' : '')
 

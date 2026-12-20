@@ -61,3 +61,13 @@ test('cuentaAtras: en días, horas y minutos según lo que quede', () => {
   assert.match(cuentaAtras(en(5 * 3600000 + 20 * 60000)), /^[45] h (19|20) min$/)
   assert.match(cuentaAtras(en(15 * 60000)), /^1[45] min$/)
 })
+
+test('euros: el cero negativo sale como 0,00 €, sin signo', () => {
+  // Un saldo de 0 que sale de una resta puede ser -0 en JavaScript, e Intl
+  // lo escribía como "-0,00 €".
+  for (const cero of [-0, 0 * -1, -0.4, -0.0001]) {
+    assert.doesNotMatch(euros(cero), /-/, `euros(${Object.is(cero, -0) ? '-0' : cero})`)
+    assert.doesNotMatch(eurosConSigno(cero), /[-+]/, `eurosConSigno(${cero})`)
+  }
+  assert.match(euros(-1), /^-0,01/, 'un céntimo negativo de verdad sí lleva signo')
+})

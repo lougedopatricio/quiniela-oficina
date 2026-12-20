@@ -653,3 +653,21 @@ select:focus, input:focus, textarea:focus { outline: 2px solid var(--rojo); outl
   .grada-msg { max-width: 92%; }
   .grada-lista { height: 60vh; padding: 6px 8px 10px; }
 }
+
+/* Redacción → Boletos: a quién se le rellena la columna. */
+.relleno-gente { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 0; }
+.relleno-persona {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; font-size: 13px; font-weight: 500;
+  letter-spacing: 0; text-transform: none;
+  border-color: var(--regla); color: var(--tinta-2); background: transparent;
+}
+.relleno-persona.tiene { color: var(--verde); border-color: var(--verde-suave); background: var(--verde-suave); }
+.relleno-persona:hover:not(:disabled) { background: var(--papel-3); color: var(--tinta); }
+.relleno-persona.elegida,
+.relleno-persona.elegida:hover:not(:disabled) { border-color: var(--rojo); color: var(--rojo); background: var(--rojo-suave); font-weight: 600; }
+.relleno-hueco { width: 9px; height: 9px; border: 1.5px dashed currentColor; border-radius: 50%; opacity: .7; }
+.relleno-origen {
+  font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--tinta-3);
+}

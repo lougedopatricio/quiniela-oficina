@@ -1,33 +1,44 @@
-import { useState } from 'react'
-import { Trash2, Plus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Trash2, Check, ChevronRight } from 'lucide-react'
 import {
   getTemporada, getJornadas, getJugadores, getBoletosDeJornada, getPartidosDeJornada,
-  guardarBoleto, borrarBoleto, recalcularJornada,
+  guardarBoleto, borrarBoleto, recalcularJornada, getMarcas,
 } from '../../lib/api.js'
-import { useAsync, Cargando, AvisoError, Portada, Seccion, Vacio, Persona } from '../../components/ui.jsx'
-
-const SIGNOS = ['1', 'X', '2']
-const GOLES = ['0', '1', '2', 'M']
+import {
+  SIGNOS, GOLES, plenoConGoles, columnaPara, loQueFalta, escribirColumna, leerColumna,
+  siguienteSinColumna,
+} from '../../lib/columna.js'
+import Casilla from '../../components/Casilla.jsx'
+import { useAsync, Cargando, AvisoError, Portada, Seccion, Vacio, Persona, Equipo } from '../../components/ui.jsx'
+import { nombreVisible } from '../../lib/formato.js'
 
 /**
- * La columna tiene tantas casillas como partidos la jornada —14 o 15, desde
- * que existe el Pleno al 15 (0013)—, nunca menos de 14. Un boleto viejo de 14
- * se alarga con huecos para que el 15 se pueda rellenar al editarlo.
+ * Rellenar la columna de cualquiera desde administración: la que entregó en
+ * papel, la que dictó por teléfono, la que hay que corregir. Se elige a la
+ * persona, se marca como en «Jugar» —o se escribe de corrido, «1X2 11X…»— y
+ * «Guardar y siguiente» salta al próximo que todavía no tiene columna.
+ *
+ * El importador de Excel sigue en «Importar», para cargar una jornada entera
+ * de golpe.
  */
-const columnaPara = (partidos, picks = []) =>
-  Array.from({ length: Math.max(14, partidos.length, picks.length) }, (_, i) => picks[i] ?? '-')
-
 export default function Boletos() {
   const [roundId, setRoundId] = useState('')
   const [recarga, setRecarga] = useState(0)
-  const [editando, setEditando] = useState(null)   // { id?, player_id, picks, pleno_local, pleno_visitante }
+  const [playerId, setPlayerId] = useState('')
+  const [columna, setColumna] = useState(null)     // { id?, picks, pleno_local, pleno_visitante }
+  const [texto, setTexto] = useState('')
+  const [problema, setProblema] = useState(null)
+  const [soloFaltan, setSoloFaltan] = useState(false)
   const [aviso, setAviso] = useState(null)
+  const [trabajando, setTrabajando] = useState(false)
+  const cajaTexto = useRef(null)
 
   const base = useAsync(async () => {
     const season = await getTemporada()
     if (!season) return null
-    const [jornadas, jugadores] = await Promise.all([getJornadas(season.id), getJugadores()])
-    return { jornadas, jugadores }
+    const [jornadas, jugadores, marcas] = await Promise.all([getJornadas(season.id), getJugadores(), getMarcas()])
+    return { jornadas, jugadores, marcas }
   }, [])
 
   const lista = useAsync(
@@ -39,35 +50,90 @@ export default function Boletos() {
     [roundId]
   )
 
+  // De entrada, la jornada abierta; si no hay, la última.
+  useEffect(() => {
+    const js = base.datos?.jornadas
+    if (!roundId && js?.length) setRoundId((js.find(j => j.estado === 'abierta') ?? js[0]).round_id)
+  }, [base.datos, roundId])
+
+  const boletos = lista.datos ?? []
+  const partidos = calendario.datos ?? []
+  const cargandoAlgo = lista.cargando || calendario.cargando
+  // Mientras se recarga la lista tras guardar se sigue enseñando lo que había:
+  // si no, la pantalla entera parpadea y se pierde el foco de la caja de texto.
+  const listo = !!roundId && !!lista.datos && !!calendario.datos
+
+  // Al cambiar de persona o de jornada se carga su columna, o una en blanco.
+  // Solo entonces: una recarga de la lista que no cambia su boleto no debe
+  // pisar lo que ya se está escribiendo para la siguiente persona.
+  const claveCargada = useRef('')
+  useEffect(() => {
+    if (!roundId || !playerId) { setColumna(null); claveCargada.current = ''; return }
+    if (cargandoAlgo || !lista.datos || !calendario.datos) return
+    const b = lista.datos.find(x => x.player_id === playerId)
+    const clave = `${roundId}|${playerId}|${b?.id ?? ''}`
+    if (clave === claveCargada.current) return
+    claveCargada.current = clave
+    const c = {
+      id: b?.id, picks: columnaPara(calendario.datos, b?.picks),
+      pleno_local: b?.pleno_local ?? '', pleno_visitante: b?.pleno_visitante ?? '',
+    }
+    setColumna(c)
+    setTexto(escribirColumna(c, calendario.datos))
+    setProblema(null)
+  }, [roundId, playerId, cargandoAlgo, lista.datos, calendario.datos])
+
   if (base.cargando) return <Cargando filas={4} />
   if (base.error) return <AvisoError error={base.error} />
   if (!base.datos) return <Vacio>No hay temporada abierta.</Vacio>
 
-  const { jornadas, jugadores } = base.datos
-  const boletos = lista.datos ?? []
-  const partidos = calendario.datos ?? []
-  const partidoDe = Object.fromEntries(partidos.map(m => [m.orden, m]))
-  // El pleno que se juega con goles, como en «Jugar». Si se juega por signo,
-  // es una casilla 1/X/2 más y no necesita nada aparte.
-  const pleno = partidos.find(m => m.modo_puntuacion === 'pleno' && m.exige_resultado)
-  const pideSigno = (orden) => {
-    const m = partidoDe[orden]
-    if (!m) return orden <= 14    // jornada sin partidos todavía: los 14 de siempre
-    return m.modo_puntuacion !== 'no_puntua' && m !== pleno
-  }
-  const refrescar = () => setRecarga(n => n + 1)
-  const fallo = (e) => setAviso({ tipo: 'error', txt: e.message })
-
-  // Quien todavía no ha jugado esta jornada. Evita dar de alta dos columnas
-  // a la misma persona, que la base rechazaría igualmente por el índice único.
+  const { jornadas, jugadores, marcas } = base.datos
+  const jornada = jornadas.find(j => j.round_id === roundId)
+  const pleno = plenoConGoles(partidos)
+  const boletoDe = Object.fromEntries(boletos.map(b => [b.player_id, b]))
   const yaJuegan = new Set(boletos.map(b => b.player_id))
-  const disponibles = jugadores.filter(j => !yaJuegan.has(j.id) || editando?.player_id === j.id)
+  // Alguien que ya no está activo pero tiene columna en esta jornada también
+  // tiene que poder abrirse, así que se añade a la lista.
+  const porId = Object.fromEntries(jugadores.map(j => [j.id, j]))
+  const gente = [
+    ...jugadores,
+    ...boletos.filter(b => !porId[b.player_id])
+      .map(b => ({ id: b.player_id, nombre: b.players?.nombre ?? '—', apodo: b.players?.apodo, inactivo: true })),
+  ]
+  const faltan = gente.filter(j => !yaJuegan.has(j.id)).length
+  const persona = gente.find(j => j.id === playerId)
+  const falta = columna ? loQueFalta(columna, partidos) : null
+  const siguiente = siguienteSinColumna(gente, yaJuegan, playerId)
 
-  // Puntúa si ya hay signos. El caso benigno —"jornada sin liquidar, faltan
-  // signos"— no lanza: recalcularJornada() lo devuelve como dato normal (ver
-  // JornadasAdmin.jsx). Si SÍ lanza es un fallo real, y antes se tragaba
-  // entero: el boleto quedaba guardado o borrado, pero sin avisar de que la
-  // clasificación no se había vuelto a calcular.
+  const refrescar = () => setRecarga(n => n + 1)
+
+  function elegir(id) {
+    setPlayerId(id)
+    setAviso(null)
+  }
+
+  function cambiar(c) {
+    setColumna(c)
+    setTexto(escribirColumna(c, partidos))
+    setProblema(null)
+  }
+
+  function marcar(orden, s) {
+    const picks = [...columna.picks]
+    picks[orden - 1] = picks[orden - 1] === s ? '-' : s
+    cambiar({ ...columna, picks })
+  }
+
+  function escribir(t) {
+    setTexto(t)
+    const r = leerColumna(t, columna, partidos)
+    setColumna(r.columna)
+    setProblema(r.problema)
+  }
+
+  // El caso benigno —"jornada sin liquidar, faltan signos"— no lanza:
+  // recalcularJornada() lo devuelve como dato normal. Si lanza es un fallo
+  // real, y hay que decir que la columna sí quedó guardada.
   async function recalcularSinBloquear(txtOk) {
     try {
       await recalcularJornada(roundId)
@@ -77,159 +143,229 @@ export default function Boletos() {
     }
   }
 
-  const nuevo = (b) => setEditando({
-    id: b?.id, player_id: b?.player_id ?? disponibles[0]?.id ?? '',
-    picks: columnaPara(partidos, b?.picks),
-    pleno_local: b?.pleno_local ?? '', pleno_visitante: b?.pleno_visitante ?? '',
-  })
-
-  async function guardar() {
-    const huecos = editando.picks
-      .map((p, i) => (p === '-' && pideSigno(i + 1) ? i + 1 : null))
-      .filter(Boolean)
-    if (huecos.length) {
-      return setAviso({ tipo: 'error', txt: `Faltan signos en ${huecos.length === 1 ? 'el partido' : 'los partidos'} ${huecos.join(', ')}.` })
+  async function guardar(yPasar) {
+    if (falta.huecos.length) {
+      return setAviso({ tipo: 'error', txt: `Faltan signos en ${falta.huecos.length === 1 ? 'el partido' : 'los partidos'} ${falta.huecos.join(', ')}.` })
     }
-    if (pleno && !(editando.pleno_local && editando.pleno_visitante)) {
+    if (falta.faltaPleno) {
       return setAviso({ tipo: 'error', txt: 'Falta el resultado del Pleno al 15: los goles de los dos equipos.' })
     }
+    setTrabajando(true)
     try {
-      await guardarBoleto({ ...editando, round_id: roundId })
-      setEditando(null)
+      await guardarBoleto({ ...columna, round_id: roundId, player_id: playerId })
+      const quien = nombreVisible(persona)
+      const otro = yPasar ? siguienteSinColumna(gente, new Set([...yaJuegan, playerId]), playerId) : null
       refrescar()
-      await recalcularSinBloquear('Boleto guardado')
-    } catch (e) { fallo(e) }
+      if (yPasar) {
+        setPlayerId(otro?.id ?? '')
+        cajaTexto.current?.focus()
+      }
+      await recalcularSinBloquear(
+        `Columna de ${quien} guardada` + (yPasar ? (otro ? `. Ahora: ${nombreVisible(otro)}` : '. Ya tienen columna todos') : '')
+      )
+    } catch (e) {
+      setAviso({ tipo: 'error', txt: e.message })
+    } finally {
+      setTrabajando(false)
+    }
   }
 
-  async function borrar(b) {
-    if (!confirm('¿Borrar este boleto?')) return
+  async function borrar() {
+    if (!confirm(`¿Borrar la columna de ${nombreVisible(persona)} en esta jornada?`)) return
+    setTrabajando(true)
     try {
-      await borrarBoleto(b.id)
+      await borrarBoleto(columna.id)
       refrescar()
-      await recalcularSinBloquear('Boleto borrado')
-    } catch (e) { fallo(e) }
+      await recalcularSinBloquear(`Columna de ${nombreVisible(persona)} borrada`)
+    } catch (e) {
+      setAviso({ tipo: 'error', txt: e.message })
+    } finally {
+      setTrabajando(false)
+    }
   }
+
+  const visibles = soloFaltan ? gente.filter(j => !yaJuegan.has(j.id) || j.id === playerId) : gente
+  const marca = marcas[playerId] ?? null
 
   return (
     <>
       <Portada
         antetitulo="Redacción"
-        titular="Boletos, uno a uno"
-        entradilla="Para cargar una jornada entera es mejor el importador de Excel. Esto es para los retoques: el que entregó tarde, el que se equivocó al dictar, el que hay que quitar."
+        titular="Rellenar columnas"
+        entradilla={<>
+          Para meter a mano la columna de cualquiera: la que te dieron en papel, la que te dictaron,
+          la que hay que corregir. Elige a la persona, marca o escríbela de corrido y pasa a la
+          siguiente. Para cargar la jornada entera de golpe sigue estando
+          el <Link to="/admin/importar">Excel</Link>.
+        </>}
       />
 
       {aviso && <div className="aviso" style={{ marginTop: 20 }}>{aviso.txt}</div>}
 
-      <Seccion titulo="Elige la jornada">
-        <div style={{ padding: '14px 0', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          <select value={roundId} onChange={e => { setRoundId(e.target.value); setEditando(null) }}>
-            <option value="">Elige una…</option>
+      <Seccion titulo="Jornada"
+               nota={jornada && jornada.estado !== 'abierta' ? `Está ${jornada.estado.replace('_', ' ')}: al guardar se vuelve a puntuar` : undefined}>
+        <div style={{ padding: '14px 0' }}>
+          <select value={roundId} onChange={e => { setRoundId(e.target.value); setAviso(null) }}>
+            {!roundId && <option value="">Elige una…</option>}
             {jornadas.map(j => (
               <option key={j.round_id} value={j.round_id}>
-                Jornada {j.numero} · {j.estado} · {j.boletos} boletos
+                Jornada {j.numero} · {j.estado.replace('_', ' ')} · {j.boletos} {j.boletos === 1 ? 'columna' : 'columnas'}
               </option>
             ))}
           </select>
-          {roundId && !editando && (
-            <button className="principal"
-                    onClick={() => nuevo()}
-                    disabled={disponibles.length === 0 || calendario.cargando}>
-              <Plus size={14} style={{ verticalAlign: -2, marginRight: 5 }} />Añadir boleto
-            </button>
-          )}
         </div>
       </Seccion>
 
-      {editando && (
-        <Seccion titulo={editando.id ? 'Editar boleto' : 'Nuevo boleto'}
+      {roundId && (lista.error || calendario.error) && <AvisoError error={lista.error ?? calendario.error} />}
+
+      {listo && (
+        <Seccion titulo="¿De quién?"
+                 nota={faltan === 0 ? 'Todos tienen columna' : `Faltan ${faltan} de ${gente.length}`}
                  accion={
-                   <>
-                     <button className="principal" onClick={guardar}>Guardar</button>
-                     <button onClick={() => setEditando(null)} style={{ marginLeft: 6 }}>Cancelar</button>
-                   </>
+                   <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+                     <input type="checkbox" checked={soloFaltan} onChange={e => setSoloFaltan(e.target.checked)} />
+                     Solo los que faltan
+                   </label>
                  }>
-          <div style={{ padding: '14px 0', display: 'grid', gap: 14 }}>
-            <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span className="rotulo">Participante</span>
-              <select value={editando.player_id} disabled={!!editando.id}
-                      onChange={e => setEditando({ ...editando, player_id: e.target.value })}>
-                {disponibles.map(j => <option key={j.id} value={j.id}>{j.nombre}</option>)}
-              </select>
-            </label>
-
-            <div style={{ display: 'grid', gap: 6 }}>
-              <span className="rotulo">Columna</span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                {editando.picks.map((p, i) => (
-                  <div key={i} style={{ display: 'grid', gap: 3, justifyItems: 'center', alignContent: 'start' }}
-                       title={partidoDe[i + 1] ? `${partidoDe[i + 1].local} – ${partidoDe[i + 1].visitante}` : undefined}>
-                    <span style={{ fontSize: 10.5, color: i === 14 ? 'var(--oro)' : 'var(--tinta-3)', fontFamily: 'var(--mono)' }}>
-                      {i === 14 ? 'P15' : String(i + 1).padStart(2, '0')}
-                    </span>
-                    {!pideSigno(i + 1) ? (
-                      <span style={{ fontSize: 11, color: 'var(--tinta-3)', paddingTop: 4 }}>
-                        {partidoDe[i + 1] === pleno ? 'goles ↓' : 'no puntúa'}
-                      </span>
-                    ) : (
-                    <div style={{ display: 'grid', gap: 2 }}>
-                      {SIGNOS.map(s => (
-                        <button key={s} type="button"
-                                onClick={() => {
-                                  const picks = [...editando.picks]
-                                  picks[i] = picks[i] === s ? '-' : s
-                                  setEditando({ ...editando, picks })
-                                }}
-                                style={{
-                                  padding: '3px 8px', fontSize: 12, lineHeight: 1.3,
-                                  background: p === s ? 'var(--tinta)' : 'transparent',
-                                  color: p === s ? 'var(--papel)' : 'var(--tinta-3)',
-                                  borderColor: p === s ? 'var(--tinta)' : 'var(--regla)',
-                                }}>
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {pleno && (
-              <div style={{ display: 'grid', gap: 6 }}>
-                <span className="rotulo" style={{ color: 'var(--oro)' }}>
-                  Pleno al 15 · {pleno.local} – {pleno.visitante}
-                </span>
-                <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
-                  {[['pleno_local', pleno.local], ['pleno_visitante', pleno.visitante]].map(([campo, equipo]) => (
-                    <div key={campo} style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-                      <span style={{ fontSize: 12.5, color: 'var(--tinta-2)', marginRight: 6 }}>{equipo}</span>
-                      {GOLES.map(g => (
-                        <button key={g} type="button"
-                                onClick={() => setEditando(e => ({ ...e, [campo]: e[campo] === g ? '' : g }))}
-                                style={{
-                                  padding: '3px 9px', fontSize: 12,
-                                  background: editando[campo] === g ? 'var(--oro)' : 'transparent',
-                                  color: editando[campo] === g ? '#fff' : 'var(--tinta-3)',
-                                  borderColor: editando[campo] === g ? 'var(--oro)' : 'var(--regla)',
-                                }}>
-                          {g}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <span style={{ fontSize: 12, color: 'var(--tinta-3)' }}>«M» vale por tres goles o más.</span>
-              </div>
-            )}
+          <div className="relleno-gente">
+            {visibles.map(j => {
+              const tiene = yaJuegan.has(j.id)
+              return (
+                <button key={j.id} type="button"
+                        className={`relleno-persona${j.id === playerId ? ' elegida' : ''}${tiene ? ' tiene' : ''}`}
+                        onClick={() => elegir(j.id)} aria-pressed={j.id === playerId}>
+                  {tiene ? <Check size={13} aria-label="tiene columna" /> : <span className="relleno-hueco" aria-label="sin columna" />}
+                  <span>{nombreVisible(j)}</span>
+                  {boletoDe[j.id]?.origen && boletoDe[j.id].origen !== 'admin' && (
+                    <span className="relleno-origen">{boletoDe[j.id].origen}</span>
+                  )}
+                </button>
+              )
+            })}
+            {visibles.length === 0 && <Vacio>Todos tienen ya su columna.</Vacio>}
           </div>
         </Seccion>
       )}
 
-      {roundId && (
-        <Seccion titulo="Boletos de esta jornada" nota={`${boletos.length} en total`}>
-          {lista.cargando ? <Cargando filas={3} />
-            : boletos.length === 0 ? <Vacio>Todavía no hay boletos en esta jornada.</Vacio>
+      {listo && !playerId && faltan > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <button className="principal" onClick={() => elegir(siguienteSinColumna(gente, yaJuegan, null).id)}>
+            Empezar por el primero que falta <ChevronRight size={14} style={{ verticalAlign: -2 }} />
+          </button>
+        </div>
+      )}
+
+      {listo && columna && persona && (
+        <div id="editor-columna">
+        <Seccion titulo={`La columna de ${nombreVisible(persona)}`}
+                 nota={falta.completa ? (columna.id ? 'Completa · ya guardada antes' : 'Completa') : `Faltan ${falta.huecos.length + (falta.faltaPleno ? 1 : 0)}`}
+                 accion={
+                   <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                     {columna.id && (
+                       <button onClick={borrar} disabled={trabajando} title="Borrar esta columna">
+                         <Trash2 size={14} style={{ verticalAlign: -2 }} />
+                       </button>
+                     )}
+                     <button onClick={() => guardar(false)} disabled={trabajando || cargandoAlgo || !falta.completa}>Guardar</button>
+                     <button className="principal" onClick={() => guardar(true)}
+                             disabled={trabajando || cargandoAlgo || !falta.completa}
+                             title={siguiente ? `Después: ${nombreVisible(siguiente)}` : undefined}>
+                       Guardar y siguiente
+                     </button>
+                   </span>
+                 }>
+          <div style={{ padding: '14px 0 4px', display: 'grid', gap: 6 }}>
+            <label className="rotulo" htmlFor="columna-de-corrido">Escríbela de corrido</label>
+            <input id="columna-de-corrido" ref={cajaTexto} value={texto} readOnly={cargandoAlgo} autoComplete="off" spellCheck={false}
+                   onChange={e => escribir(e.target.value)}
+                   onKeyDown={e => { if (e.key === 'Enter' && falta.completa && !trabajando && !cargandoAlgo) guardar(true) }}
+                   placeholder={pleno ? '1X2 11X 2X1 12X 21  2-1' : '1X2 11X 2X1 12X 21'}
+                   style={{ fontFamily: 'var(--mono)', fontSize: 16, letterSpacing: '.08em', maxWidth: 460, width: '100%' }} />
+            <span style={{ fontSize: 12.5, color: problema ? 'var(--rojo)' : 'var(--tinta-3)' }}>
+              {problema ?? <>
+                Un signo por partido, en orden; los espacios dan igual y «-» deja uno en blanco.
+                {pleno && ' Al final, los goles del pleno: «2-1», «0-M».'} Con Intro se guarda y pasa al siguiente.
+              </>}
+            </span>
+          </div>
+
+          <div className="tabla-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 28 }}>Nº</th>
+                  <th>Encuentro</th>
+                  <th style={{ width: 130 }}>Signo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {columna.picks.map((p, i) => {
+                  const orden = i + 1
+                  const m = partidos.find(x => x.orden === orden)
+                  const noPuntua = m ? m.modo_puntuacion === 'no_puntua' : orden > 14
+                  const esPleno = m && m === pleno
+                  return (
+                    <tr key={orden} style={noPuntua ? { opacity: .45 } : undefined}>
+                      <td className="posicion">{String(orden).padStart(2, '0')}</td>
+                      <td>
+                        {m ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                            <Equipo nombre={m.local} laeId={m.lae_id_local} />
+                            <span style={{ color: 'var(--tinta-3)' }}>–</span>
+                            <Equipo nombre={m.visitante} laeId={m.lae_id_visitante} alinear="derecha" />
+                            {m.modo_puntuacion === 'pleno' && <span className="etiqueta oro">Pleno</span>}
+                            {noPuntua && <span className="etiqueta">No puntúa</span>}
+                          </span>
+                        ) : <span style={{ color: 'var(--tinta-3)' }}>Partido {orden}</span>}
+                      </td>
+                      <td>
+                        {noPuntua ? <span style={{ color: 'var(--tinta-3)', fontSize: 12.5 }}>—</span>
+                          : esPleno ? <span style={{ color: 'var(--tinta-3)', fontSize: 12.5 }}>Abajo</span>
+                          : (
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {SIGNOS.map(s => (
+                                <Casilla key={s} texto={s} marca={marca} marcada={p === s}
+                                         clave={`${playerId}${orden}${s}`}
+                                         onClick={() => marcar(orden, s)} />
+                              ))}
+                            </div>
+                          )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {pleno && (
+            <div style={{ display: 'grid', gap: 8, padding: '16px 0 6px' }}>
+              <span className="rotulo" style={{ color: 'var(--oro)' }}>
+                Pleno al 15 · {pleno.local} – {pleno.visitante} · «M» vale por tres goles o más
+              </span>
+              <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap' }}>
+                {[['pleno_local', pleno.local], ['pleno_visitante', pleno.visitante]].map(([campo, equipo]) => (
+                  <div key={campo} style={{ display: 'grid', gap: 6 }}>
+                    <span style={{ fontSize: 12.5, color: 'var(--tinta-2)' }}>{equipo}</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {GOLES.map(g => (
+                        <Casilla key={g} texto={g} oro marca={marca}
+                                 marcada={columna[campo] === g} clave={`${playerId}${campo}${g}`}
+                                 onClick={() => cambiar({ ...columna, [campo]: columna[campo] === g ? '' : g })} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Seccion>
+        </div>
+      )}
+
+      {listo && (
+        <Seccion titulo="Columnas de esta jornada" nota={`${boletos.length} en total`}>
+          {boletos.length === 0 ? <Vacio>Todavía no hay columnas en esta jornada.</Vacio>
             : (
               <div className="tabla-scroll">
                 <table>
@@ -242,9 +378,11 @@ export default function Boletos() {
                     </tr>
                   </thead>
                   <tbody>
-                    {boletos.map(b => (
-                      <tr key={b.id}>
-                        <td><Persona nombre={b.players?.nombre ?? b.nombre ?? '—'} /></td>
+                    {[...boletos]
+                      .sort((a, b) => nombreVisible(a.players).localeCompare(nombreVisible(b.players), 'es'))
+                      .map(b => (
+                      <tr key={b.id} style={b.player_id === playerId ? { background: 'var(--papel-2)' } : undefined}>
+                        <td><Persona nombre={nombreVisible(b.players) ?? b.nombre ?? '—'} /></td>
                         <td>
                           <div className="tira-signos">
                             {b.picks.map((p, i) => <span key={i} className="signo">{p}</span>)}
@@ -256,13 +394,13 @@ export default function Boletos() {
                           </div>
                         </td>
                         <td><span className="etiqueta">{b.origen}</span></td>
-                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                        <td className="num">
                           <button style={{ padding: '5px 9px' }}
-                                  onClick={() => nuevo(b)}>
+                                  onClick={() => {
+                                    elegir(b.player_id)
+                                    setTimeout(() => document.getElementById('editor-columna')?.scrollIntoView({ behavior: 'smooth' }), 50)
+                                  }}>
                             Editar
-                          </button>
-                          <button style={{ padding: '5px 9px', marginLeft: 4 }} onClick={() => borrar(b)}>
-                            <Trash2 size={14} />
                           </button>
                         </td>
                       </tr>
