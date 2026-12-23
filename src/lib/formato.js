@@ -1,6 +1,5 @@
 // Todo el dinero circula en céntimos enteros. Estas son las únicas funciones
 // que lo convierten a texto, para que no haya dos formatos distintos por ahí.
-
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
 
 // Se redondea al céntimo y se suma 0 antes de formatear: un saldo que sale de
