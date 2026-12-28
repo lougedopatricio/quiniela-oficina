@@ -3,6 +3,7 @@ import { Trophy } from 'lucide-react'
 import { iniciales, euros, claseDinero } from '../lib/formato.js'
 import { idDeEquipo } from '../lib/equipos.js'
 import { banderaDe } from '../lib/selecciones.js'
+import { AdornoSobreFoto } from './Muneco.jsx'
 
 /** Carga asíncrona con estados de carga y error, para no repetirlo en cada pantalla. */
 export function useAsync(fn, deps = []) {
@@ -80,22 +81,30 @@ export const Seccion = ({ titulo, nota, entradilla, accion, children }) => (
  * La foto de alguien, o sus iniciales si no tiene. Igual que `Escudo`: que la
  * foto no cargue (borrada, sin red) no es un error, es volver a las iniciales.
  */
-export const Avatar = ({ nombre, foto, tamano = 28, style }) => {
+export const Avatar = ({ nombre, foto, tamano = 28, style, adorno }) => {
   const [rota, setRota] = useState(false)
   // Una foto nueva tiene que volver a intentarse aunque la anterior fallara.
   useEffect(() => setRota(false), [foto])
   const estilo = { width: tamano, height: tamano, fontSize: Math.max(10, Math.round(tamano * 0.38)), ...style }
 
-  if (!foto || rota) return <div className="inicial" style={estilo}>{iniciales(nombre)}</div>
+  const circulo = !foto || rota
+    ? <div className="inicial" style={estilo}>{iniciales(nombre)}</div>
+    : <img className="inicial foto" style={estilo} src={foto} alt="" title={nombre}
+           loading="lazy" onError={() => setRota(true)} />
+  // El complemento de la cabeza del muñeco (corona, gorro…) sale también
+  // encima de la foto.
+  if (!adorno) return circulo
   return (
-    <img className="inicial foto" style={estilo} src={foto} alt="" title={nombre}
-         loading="lazy" onError={() => setRota(true)} />
+    <span className="avatar-con-adorno" style={{ width: tamano, height: tamano }}>
+      {circulo}
+      <AdornoSobreFoto id={adorno} tamano={tamano} />
+    </span>
   )
 }
 
-export const Persona = ({ nombre, foto, mostrarInicial = true }) => (
+export const Persona = ({ nombre, foto, adorno, mostrarInicial = true }) => (
   <div className="persona">
-    {mostrarInicial && <Avatar nombre={nombre} foto={foto} />}
+    {mostrarInicial && <Avatar nombre={nombre} foto={foto} adorno={adorno} />}
     <span className="nombre">{nombre}</span>
   </div>
 )

@@ -59,6 +59,7 @@ function construir() {
     id: `p${i + 1}`,
     nombre,
     alias: nombre.toLowerCase(),
+    muneco: MUNECOS_DEMO[i] ?? {},
   }))
 
   const JORNADAS = 7           // 6 finalizadas + 1 en juego
@@ -157,6 +158,35 @@ function construir() {
     jugadores, rounds, ledger, movimientosBote, boteActual,
   }
 }
+
+// Cómo va vestido el muñeco de cada uno en la demo: un poco de todo, para
+// que la portada y la tienda se vean con vida.
+const MUNECOS_DEMO = [
+  { pelo: 'raya', colorPelo: 'castano', camiseta: 'azul', cabeza: 'gorro_papa_noel', pies: 'playeros' },
+  { pelo: 'largo', colorPelo: 'pelirrojo', piel: 'p1', torso: 'jersey_navideno', piernas: 'vaqueros', cabeza: 'diadema_flores', pies: 'botas_agua' },
+  { pelo: 'pinchos', colorPelo: 'negro', piel: 'p4', barba: 'barba', cabeza: 'corona', torso: 'traje', piernas: 'traje_pantalon', pies: 'zapatos', mano: 'copa', espalda: 'capa_oro' },
+  { pelo: 'coleta', colorPelo: 'rubio', camiseta: 'verde', cara: 'gafas_sol', mano: 'taza_cafe' },
+  { pelo: 'calvo', piel: 'p5', barba: 'bigote', cabeza: 'cuernos_reno', torso: 'arbitro', mano: 'balon', pies: 'botas_futbol' },
+  { pelo: 'mono', colorPelo: 'rosa', piel: 'p3', cabeza: 'cuerno_unicornio', torso: 'hawaiana', piernas: 'bermudas_flores', pies: 'chanclas' },
+  { pelo: 'rizos', colorPelo: 'negro', piel: 'p6', camiseta: 'amarilla', cara: 'gafas_pasta', cabeza: 'nube_lluvia' },
+  { pelo: 'corto', colorPelo: 'canoso', piel: 'p2', torso: 'sudadera', piernas: 'chandal', pies: 'zapatillas_conejo', espalda: 'alas_angel' },
+]
+
+/** Las noticias de la portada en la demo. */
+export const NOTICIAS_DEMO = [
+  {
+    id: 'n2', antetitulo: 'Novedad', publicada: true,
+    publicada_at: '2026-12-28T09:00:00Z',
+    titulo: 'Llega la tienda: viste a tu muñeco como quieras',
+    cuerpo: 'Cada uno tiene ya su **muñeco** en la portada, ordenado según la clasificación. De serie va en camiseta y pantalón corto, pero en tu expediente puedes cambiarle el pelo, la piel y el color de la camiseta sin gastar nada.\n\nEn la **tienda** hay coronas, gorros de Papá Noel, cuernos de reno, jerséis, playeros y hasta una copa de campeón. Se pagan con puntos, que se ganan jugando.\n\nY el complemento que te pongas en la cabeza sale también encima de tu foto en el ranking.',
+  },
+  {
+    id: 'n1', antetitulo: 'Crónica', publicada: true,
+    publicada_at: '2026-12-21T19:30:00Z',
+    titulo: 'Javi se corona en una jornada de locos',
+    cuerpo: 'Con 11 aciertos y el Getafe sacando un empate que no vio nadie venir, Javi se llevó la jornada.\n\nMención especial para Lucía, que acertó el pleno… pero falló tres unos fijos.',
+  },
+]
 
 export const DEMO = construir()
 

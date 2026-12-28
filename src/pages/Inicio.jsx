@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Ticket, BarChart3, CalendarDays, PiggyBank, Wallet, UserRound, Trophy, Printer } from 'lucide-react'
-import { getTemporada, getBote, getJornadas, getJornada, getClasificacion, numeroDeTiktok, ponerMemeDeLaJornada, ponerMemeDeYoutube, ponerMemeDeTweet, subirMemeImagen } from '../lib/api.js'
+import { getTemporada, getBote, getJornadas, getJornada, getPlantilla, getNoticias, numeroDeTiktok, ponerMemeDeLaJornada, ponerMemeDeYoutube, ponerMemeDeTweet, subirMemeImagen } from '../lib/api.js'
 import { videoDeYoutube, esEnlaceDeYoutube } from '../lib/youtube.js'
 import { numeroDeTweet, esEnlaceDeTweet } from '../lib/tweet.js'
 import { useAsync, Cargando, Vacio, AvisoError, Portada, Destacado, Seccion } from '../components/ui.jsx'
 import { euros, cuentaAtras, fechaHora } from '../lib/formato.js'
 import { useSesion } from '../lib/sesion.js'
 import { MODO_DEMO } from '../lib/supabase.js'
+import Noticia from '../components/Noticia.jsx'
+import { Podio, Vestuario } from '../components/Podio.jsx'
 
 // ---------------------------------------------------------------------------
-// La portada: lo que hay que saber de un vistazo y, debajo, la bienvenida.
-//
-// La clasificación ya no vive aquí: tiene su propia página (Ranking), con
-// gráfica y tabla ordenable. La portada cuenta lo que pasa esta semana —qué
-// se puede jugar, cuánto hay en el bote, quién ganó la última— y le explica
-// a quien llega por primera vez qué puede hacer.
-//
-// Los memes son nuestros: viñetas dibujadas con CSS y emojis, sin fotos de
-// nadie ni imágenes de fuera.
+// La portada, como un periódico: arriba lo que hay que saber de un vistazo
+// (qué se juega, el bote, quién ganó la última) y el meme de la jornada;
+// debajo, las noticias que escribe el administrador (0035) y el vestuario:
+// el muñeco de cada uno en el orden de la clasificación, los tres primeros
+// en el podio.
 // ---------------------------------------------------------------------------
 
 export default function Inicio() {
@@ -26,19 +23,25 @@ export default function Inicio() {
   const { cargando, error, datos } = useAsync(async () => {
     const season = await getTemporada()
     if (!season) return null
-    const [bote, jornadas, tabla] = await Promise.all([
-      getBote(season.id), getJornadas(season.id), getClasificacion(season.id),
+    const [bote, jornadas, plantilla, noticias] = await Promise.all([
+      getBote(season.id), getJornadas(season.id), getPlantilla(season.id), getNoticias({ limite: 10 }),
     ])
     const ultima = jornadas.find(j => j.estado === 'finalizada')
     const detalleUltima = ultima ? await getJornada(ultima.round_id) : null
-    return { season, bote, jornadas, participantes: tabla.length, ultima, detalleUltima }
+    return { season, bote, jornadas, plantilla, noticias, ultima, detalleUltima }
   }, [])
+  const [verTodas, setVerTodas] = useState(false)
 
   if (cargando) return <Cargando filas={7} />
   if (error) return <AvisoError error={error} />
   if (!datos) return <Vacio>Todavía no hay ninguna temporada abierta.</Vacio>
 
-  const { season, bote, jornadas, participantes, ultima, detalleUltima } = datos
+  const { season, bote, jornadas, plantilla, noticias, ultima, detalleUltima } = datos
+  const participantes = plantilla.filter(f => f.puesto != null).length
+  const conPuesto = plantilla.filter(f => f.puesto != null)
+  const sinPuesto = plantilla.filter(f => f.puesto == null)
+  const conDato = (f) => ({ ...f, dato: f.puesto != null ? `${f.aciertos_total} aciertos` : null })
+  const puedeEscribir = MODO_DEMO || sesion.esAdmin
   const abierta = jornadas.find(j => j.estado === 'abierta')
   const enJuego = jornadas.find(j => j.estado === 'en_juego')
   const finalizadas = jornadas.filter(j => j.estado === 'finalizada')
@@ -90,59 +93,37 @@ export default function Inicio() {
       <MemeDeLaJornada season={season} puedeCambiarlo={MODO_DEMO || sesion.esAdmin} />
       </div>
 
-      <section className="bienvenida">
-        <div className="bienvenida-cabecera">
-          <div className="antetitulo">Para quien llega nuevo</div>
-          <h2 className="bienvenida-titular">Esto no es una quiniela.<br />Es <em>la</em> quiniela.</h2>
-          <p className="entradilla">
-            Cada semana, catorce partidos y el Pleno al 15. Uno, equis o dos. La mitad de lo que
-            se juega va para quien más acierte; la otra mitad, al bote, que solo revienta quien
-            lo clava todo. Si nadie lo consigue en toda la temporada, el bote acaba en una cena.
-            Aquí no se viene a participar: se viene a ganar la jornada y a recordárselo al resto
-            el lunes en la máquina del café.
-          </p>
-        </div>
-
-        <div className="funciones">
-          <Funcion icono={Ticket} titulo="Juega tu columna" a="/jugar">
-            Elige 1, X o 2 en los catorce partidos y el pleno antes de que cierre. Puedes
-            cambiarla hasta el último minuto; la cuota se apunta sola.
-          </Funcion>
-          <Funcion icono={BarChart3} titulo="Mira el ranking" a="/ranking">
-            La temporada entera en una gráfica, con la foto de cada uno al final de su línea.
-            Y una tabla para ordenar por lo que quieras: aciertos, media, empates…
-          </Funcion>
-          <Funcion icono={CalendarDays} titulo="Sigue cada jornada" a="/jornadas">
-            Los partidos, los resultados y la columna de todos en cuanto cierra el plazo. El
-            domingo, la clasificación de la jornada se mueve en directo.
-          </Funcion>
-          <Funcion icono={PiggyBank} titulo="Vigila el bote" a="/bote">
-            Cuánto hay, cómo ha ido creciendo y quién estuvo a punto de llevárselo.
-          </Funcion>
-          <Funcion icono={Wallet} titulo="Cuentas claras" a="/saldos">
-            Lo que llevas pagado, lo que has ganado y lo que debes. Sin libretas ni discusiones.
-          </Funcion>
-          <Funcion icono={UserRound} titulo="Tu expediente" a="/perfil">
-            Tus números jornada a jornada. Y ponte un apodo y una foto: es lo que verá toda la
-            oficina en el ranking.
-          </Funcion>
-        </div>
-
-        <div className="reglas-rapidas">
-          <div><Trophy size={18} /><span><b>Gana la jornada</b> quien más acierte. Si empatáis, el premio se reparte a partes iguales.</span></div>
-          <div><span className="reglas-15">15</span><span><b>El Pleno al 15</b> solo suma si aciertas los catorce. Y si lo aciertas todo, el bote es tuyo.</span></div>
-          <div><Printer size={18} /><span><b>¿Prefieres papel?</b> Pide tu boleto impreso al que lleva la quiniela.</span></div>
-        </div>
-      </section>
-
-      <Seccion titulo="Momentos que todos hemos vivido" nota="Basado en hechos reales">
-        <div className="memes">
-          <Meme arriba="Yo el viernes" emoji="😎" abajo="Esta semana hago pleno" />
-          <Meme arriba="Yo el domingo a las 23:00" emoji="🫠" abajo="Tres aciertos y el pleno al revés" />
-          <Meme arriba="Toda la oficina: 1, 1, 1, 1…" emoji="⚽" abajo="El Getafe: X" />
-          <Meme arriba="Nadie:" emoji="📈" abajo="El bote, jornada tras jornada" />
-        </div>
+      <Seccion titulo="Noticias"
+               accion={puedeEscribir ? <Link to="/admin/noticias" className="boton" style={{ fontSize: 12, padding: '5px 10px' }}>Escribir una noticia</Link> : undefined}>
+        {noticias.length === 0 ? (
+          <Vacio>Todavía no hay noticias. {puedeEscribir ? 'Escribe la primera desde Redacción → Noticias.' : 'Atento a esta página.'}</Vacio>
+        ) : (
+          <div className="noticias">
+            {noticias.slice(0, verTodas ? noticias.length : 3).map((n, i) => (
+              <Noticia key={n.id} noticia={n} grande={i === 0} />
+            ))}
+            {noticias.length > 3 && !verTodas && (
+              <button type="button" onClick={() => setVerTodas(true)} style={{ justifySelf: 'start', marginTop: 10 }}>
+                Ver las noticias anteriores
+              </button>
+            )}
+          </div>
+        )}
       </Seccion>
+
+      {plantilla.length > 0 && (
+        <Seccion titulo="El vestuario"
+                 nota="En el orden de la clasificación"
+                 accion={<Link to="/tienda" className="boton" style={{ fontSize: 12, padding: '5px 10px' }}>Vestir a mi muñeco</Link>}>
+          {conPuesto.length > 0 && <Podio filas={conPuesto.map(conDato)} />}
+          <Vestuario filas={[...conPuesto.slice(3), ...sinPuesto].map(conDato)} />
+          {sinPuesto.length > 0 && conPuesto.length > 0 && (
+            <p style={{ fontSize: 12.5, color: 'var(--tinta-3)', margin: '4px 0 0' }}>
+              Sin número, quien todavía no ha jugado ninguna jornada terminada.
+            </p>
+          )}
+        </Seccion>
+      )}
 
       {MODO_DEMO && (
         <p style={{ fontSize: 12.5, color: 'var(--tinta-3)', marginTop: 24 }}>
@@ -338,27 +319,5 @@ function TweetIncrustado({ id }) {
         referrerPolicy="strict-origin-when-cross-origin"
       />
     </div>
-  )
-}
-
-function Funcion({ icono: Icono, titulo, a, children }) {
-  return (
-    <Link to={a} className="funcion">
-      <span className="funcion-icono"><Icono size={20} /></span>
-      <span className="funcion-titulo">{titulo}</span>
-      <span className="funcion-texto">{children}</span>
-      <span className="funcion-ir">Ir →</span>
-    </Link>
-  )
-}
-
-/** Una viñeta en formato meme: texto arriba, dibujo en medio, remate abajo. */
-function Meme({ arriba, emoji, abajo }) {
-  return (
-    <figure className="meme">
-      <figcaption className="meme-texto">{arriba}</figcaption>
-      <div className="meme-dibujo" aria-hidden="true">{emoji}</div>
-      <figcaption className="meme-texto">{abajo}</figcaption>
-    </figure>
   )
 }

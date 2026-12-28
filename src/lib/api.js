@@ -4,7 +4,7 @@
 // ===========================================================================
 
 import { supabase, MODO_DEMO } from './supabase.js'
-import { DEMO, jugadorDemo } from './demo.js'
+import { DEMO, jugadorDemo, NOTICIAS_DEMO } from './demo.js'
 import { acumularAciertos } from './evolucion.js'
 import { puestoEn } from './puestos.js'
 import { nombreVisible } from './formato.js'
@@ -16,6 +16,17 @@ import { numeroEnEnlace, esEnlaceCortoDeTiktok, AYUDA_ENLACE_CORTO } from './tik
 import { normalizarSorteo, normalizarProximo, esFinDeSemana, signoDeMarcador } from '../../scripts/lae.mjs'
 
 const ok = (data) => Promise.resolve(data)
+
+/**
+ * Pide algo a `players` con la columna `muneco` (0034) y, si la base todavía
+ * no la tiene, sin ella: hasta que se pase la migración, la web sigue
+ * funcionando con los muñecos de serie en vez de romperse.
+ */
+async function conMuneco(consulta) {
+  const r = await consulta(', muneco')
+  if (r.error && /muneco/.test(r.error.message)) return consulta('')
+  return r
+}
 
 function lanzar({ data, error }) {
   if (error) throw new Error(error.message)
@@ -178,7 +189,7 @@ export async function getDatosRanking(seasonId) {
       .in('round_id', ids).eq('estado', 'confirmada').then(lanzar),
     supabase.from('round_scores').select('round_id, player_id, aciertos, es_ganador')
       .in('round_id', ids).then(lanzar),
-    supabase.from('players').select('id, nombre, apodo, avatar_url').then(lanzar),
+    conMuneco(extra => supabase.from('players').select(`id, nombre, apodo, avatar_url${extra}`)).then(lanzar),
   ])
   const scoreDe = new Map(scores.map(s => [`${s.round_id}:${s.player_id}`, s]))
 
@@ -454,7 +465,7 @@ export async function getPerfil(playerId) {
   }
 
   const [jugador, scores, movimientos] = await Promise.all([
-    supabase.from('players').select('id, nombre, alias, apodo, avatar_url').eq('id', playerId).single().then(lanzar),
+    conMuneco(extra => supabase.from('players').select(`id, nombre, alias, apodo, avatar_url${extra}`).eq('id', playerId).single()).then(lanzar),
     supabase.from('round_scores')
       .select('aciertos, aciertos_provisional, es_ganador, rounds(id, numero, estado)')
       .eq('player_id', playerId).then(lanzar),
@@ -1400,4 +1411,165 @@ export async function contarChatDesde(desde, playerId) {
   if (playerId) q = q.neq('player_id', playerId)
   const { count, error } = await q
   return error ? 0 : (count ?? 0)
+}
+
+// ---------------------------------------------------------------------------
+// El muñeco, los puntos y la tienda (0034)
+// ---------------------------------------------------------------------------
+// En la demo la tienda funciona de verdad, pero solo en memoria: se puede
+// comprar y vestir el muñeco para probarlo, y al recargar vuelve a empezar.
+const tiendaDemo = {
+  puntos: 25,
+  tengo: new Set(['gorro_papa_noel', 'playeros']),
+  movimientos: [
+    { id: 'd2', cantidad: -8, motivo: 'Compra: Gorro de Papá Noel', created_at: '2026-12-27T10:00:00Z' },
+    { id: 'd3', cantidad: -5, motivo: 'Compra: Playeros', created_at: '2026-12-27T10:01:00Z' },
+    { id: 'd1', cantidad: 38, motivo: 'Regalo de Navidad', created_at: '2026-12-24T09:00:00Z' },
+  ],
+}
+
+/**
+ * Lo que hace falta para la tienda de alguien: sus puntos, lo que tiene y
+ * el historial de puntos. Si la base todavía no tiene 0034, `disponible` es
+ * false y la pantalla lo explica en vez de romperse.
+ */
+export async function getMiTienda(playerId) {
+  if (MODO_DEMO) {
+    return { disponible: true, puntos: tiendaDemo.puntos, tengo: new Set(tiendaDemo.tengo), movimientos: [...tiendaDemo.movimientos] }
+  }
+  const [puntos, inventario, movimientos] = await Promise.all([
+    supabase.from('v_puntos').select('puntos').eq('player_id', playerId).maybeSingle(),
+    supabase.from('inventario').select('articulo_id').eq('player_id', playerId),
+    supabase.from('puntos_movimientos').select('id, cantidad, motivo, created_at')
+      .eq('player_id', playerId).order('created_at', { ascending: false }).limit(50),
+  ])
+  const falta = [puntos, inventario, movimientos].find(r => r.error)
+  if (falta) {
+    if (/v_puntos|inventario|puntos_movimientos|does not exist|schema cache/i.test(falta.error.message)) {
+      return { disponible: false, puntos: 0, tengo: new Set(), movimientos: [] }
+    }
+    throw new Error(falta.error.message)
+  }
+  return {
+    disponible: true,
+    puntos: puntos.data?.puntos ?? 0,
+    tengo: new Set(inventario.data.map(i => i.articulo_id)),
+    movimientos: movimientos.data,
+  }
+}
+
+/** Compra un artículo. Devuelve los puntos que quedan. */
+export async function comprarArticulo(articuloId, { nombre, precio } = {}) {
+  if (MODO_DEMO) {
+    if (tiendaDemo.tengo.has(articuloId)) throw new Error(`Ya tienes «${nombre}»`)
+    if (tiendaDemo.puntos < precio) throw new Error(`No te llega: «${nombre}» cuesta ${precio} puntos y tienes ${tiendaDemo.puntos}`)
+    tiendaDemo.puntos -= precio
+    tiendaDemo.tengo.add(articuloId)
+    tiendaDemo.movimientos.unshift({ id: `d${Date.now()}`, cantidad: -precio, motivo: `Compra: ${nombre}`, created_at: new Date().toISOString() })
+    return tiendaDemo.puntos
+  }
+  const { data, error } = await supabase.rpc('comprar_articulo', { p_articulo: articuloId })
+  if (error) throw new Error(error.message)
+  return data
+}
+
+/** Guarda cómo va vestido el muñeco de alguien (solo lo que no es de serie). */
+export async function guardarMuneco(playerId, muneco) {
+  if (MODO_DEMO) {
+    const j = DEMO.jugadores.find(x => x.id === playerId)
+    if (j) j.muneco = muneco
+    return
+  }
+  const { error } = await supabase.from('players').update({ muneco }).eq('id', playerId)
+  if (error) throw new Error(error.message)
+}
+
+/**
+ * Todos los participantes activos con su muñeco, en el orden de la
+ * clasificación; quien aún no ha jugado ninguna jornada terminada, al final.
+ */
+export async function getPlantilla(seasonId) {
+  const tabla = await getClasificacion(seasonId)
+  const jugadores = MODO_DEMO
+    ? DEMO.jugadores.map(j => ({ ...j, activo: true }))
+    : lanzar(await conMuneco(extra => supabase.from('players').select(`id, nombre, apodo, avatar_url, activo${extra}`)))
+  const porId = Object.fromEntries(jugadores.map(j => [j.id, j]))
+  const clasificados = tabla
+    .filter(f => porId[f.player_id]?.activo !== false)
+    .map((f, i) => ({ ...f, puesto: i + 1, muneco: porId[f.player_id]?.muneco ?? null }))
+  const vistos = new Set(clasificados.map(f => f.player_id))
+  const resto = jugadores
+    .filter(j => j.activo && !vistos.has(j.id))
+    .map(j => ({ player_id: j.id, nombre: nombreVisible(j), avatar_url: j.avatar_url, muneco: j.muneco ?? null, puesto: null, aciertos_total: 0 }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  return [...clasificados, ...resto]
+}
+
+// --- Lo que hace el administrador ------------------------------------------
+/** Puntos de todos, para el panel. Vacío si falta 0034. */
+export async function getPuntosDeTodos() {
+  if (MODO_DEMO) return Object.fromEntries(DEMO.jugadores.map((j, i) => [j.id, i === 0 ? tiendaDemo.puntos : 10 + i * 3]))
+  const { data, error } = await supabase.from('v_puntos').select('player_id, puntos')
+  if (error) return {}
+  return Object.fromEntries(data.map(f => [f.player_id, f.puntos]))
+}
+
+/** Da puntos a alguien, o a todos los activos si `playerId` es null. */
+export async function darPuntos(playerId, cantidad, motivo) {
+  if (MODO_DEMO) throw new Error('El modo demo no escribe en ninguna base de datos.')
+  const { data, error } = await supabase.rpc('admin_dar_puntos', {
+    p_player: playerId, p_cantidad: cantidad, p_motivo: motivo,
+  })
+  if (error) throw new Error(error.message)
+  return data
+}
+
+export async function regalarArticulo(playerId, articuloId) {
+  if (MODO_DEMO) throw new Error('El modo demo no escribe en ninguna base de datos.')
+  const { error } = await supabase.rpc('admin_regalar_articulo', { p_player: playerId, p_articulo: articuloId })
+  if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// Noticias de la portada (0035)
+// ---------------------------------------------------------------------------
+/**
+ * Las noticias, la última primero. Al público solo le llegan las publicadas
+ * (lo filtra la base); el administrador recibe también los borradores.
+ * Vacío si falta 0035, para que la portada no se rompa.
+ */
+export async function getNoticias({ limite = 20 } = {}) {
+  if (MODO_DEMO) return ok(NOTICIAS_DEMO.slice(0, limite))
+  const { data, error } = await supabase.from('noticias')
+    .select('id, antetitulo, titulo, cuerpo, publicada, publicada_at, created_at, updated_at')
+    .order('publicada_at', { ascending: false, nullsFirst: true })
+    .order('created_at', { ascending: false })
+    .limit(limite)
+  if (error) {
+    if (/noticias|does not exist|schema cache/i.test(error.message)) return []
+    throw new Error(error.message)
+  }
+  return data
+}
+
+export async function guardarNoticia({ id, antetitulo, titulo, cuerpo, publicada }) {
+  if (MODO_DEMO) throw new Error('El modo demo no escribe en ninguna base de datos.')
+  const fila = { antetitulo: antetitulo?.trim() || null, titulo: titulo.trim(), cuerpo, publicada }
+  const { error } = id
+    ? await supabase.from('noticias').update(fila).eq('id', id)
+    : await supabase.from('noticias').insert(fila)
+  if (error) throw new Error(error.message)
+}
+
+export async function borrarNoticia(id) {
+  if (MODO_DEMO) throw new Error('El modo demo no escribe en ninguna base de datos.')
+  const { error } = await supabase.from('noticias').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+/** Cómo va vestido el muñeco de alguien. `{}` si falta 0034 o no tiene nada. */
+export async function getMuneco(playerId) {
+  if (MODO_DEMO) return DEMO.jugadores.find(j => j.id === playerId)?.muneco ?? {}
+  const { data, error } = await supabase.from('players').select('muneco').eq('id', playerId).maybeSingle()
+  return error ? {} : (data?.muneco ?? {})
 }

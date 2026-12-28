@@ -34,7 +34,7 @@ const pct = (a, n) => (n ? a / n : null)
 export function calcularRanking(jornadas, jugadores) {
   const orden = [...jornadas].sort((a, b) => a.numero - b.numero)
   const por = new Map(jugadores.map(j => [j.id, {
-    player_id: j.id, nombre: j.nombre, avatar_url: j.avatar_url ?? null,
+    player_id: j.id, nombre: j.nombre, avatar_url: j.avatar_url ?? null, muneco: j.muneco ?? null,
     jornadas: 0, aciertos: 0, victorias: 0, mejor: 0,
     partidos: 0, acertados: 0,
     plenosJugados: 0, plenos: 0,

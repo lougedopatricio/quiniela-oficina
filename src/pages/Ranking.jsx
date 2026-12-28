@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { getTemporada, getDatosRanking } from '../lib/api.js'
 import { calcularRanking, ordenarPor, CRITERIOS } from '../lib/ranking.js'
 import { useAsync, Cargando, Vacio, AvisoError, Portada, Seccion, Avatar } from '../components/ui.jsx'
+import { Podio } from '../components/Podio.jsx'
 import { decimal, iniciales } from '../lib/formato.js'
 
 // ---------------------------------------------------------------------------
@@ -83,6 +84,8 @@ export default function Ranking() {
         entradilla={`${filas.length} participantes y ${datos.jornadas.length} jornada${datos.jornadas.length === 1 ? '' : 's'} terminada${datos.jornadas.length === 1 ? '' : 's'}. Toca un nombre para seguir su línea; toca una columna para ordenar por ella.`}
       />
 
+      <Podio filas={general.map(f => ({ ...f, dato: `${f.aciertos} aciertos` }))} />
+
       <Seccion
         titulo="Cómo va cada uno"
         accion={
@@ -140,7 +143,7 @@ export default function Ranking() {
                   <td>
                     <Link to={`/perfil/${f.player_id}`} className="persona">
                       <span style={colorDe[f.player_id] ? { borderRadius: '50%', boxShadow: `0 0 0 2px ${colorDe[f.player_id]}` } : undefined}>
-                        <Avatar nombre={f.nombre} foto={f.avatar_url} tamano={28} />
+                        <Avatar nombre={f.nombre} foto={f.avatar_url} tamano={28} adorno={f.muneco?.cabeza} />
                       </span>
                       <span className="nombre">{f.nombre}</span>
                     </Link>

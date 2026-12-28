@@ -30,6 +30,9 @@ const CrearQuiniela = lazy(() => import('./pages/admin/CrearQuiniela.jsx'))
 const Mensajes = lazy(() => import('./pages/admin/Mensajes.jsx'))
 const Cuentas = lazy(() => import('./pages/admin/Cuentas.jsx'))
 const Grada = lazy(() => import('./pages/Grada.jsx'))
+const Tienda = lazy(() => import('./pages/Tienda.jsx'))
+const NoticiasAdmin = lazy(() => import('./pages/admin/Noticias.jsx'))
+const PuntosAdmin = lazy(() => import('./pages/admin/Puntos.jsx'))
 
 const SECCIONES = [
   { a: '/',         txt: 'Portada' },
@@ -39,6 +42,7 @@ const SECCIONES = [
   { a: '/bote',     txt: 'El bote' },
   { a: '/saldos',   txt: 'Caja' },
   { a: '/grada',    txt: 'La grada' },
+  { a: '/tienda',   txt: 'La tienda' },
   { a: '/perfil',   txt: 'Mi expediente' },
 ]
 
@@ -146,6 +150,7 @@ export default function App() {
           <Route path="/bote"           element={<Bote />} />
           <Route path="/saldos"         element={<Saldos />} />
           <Route path="/grada"          element={<Suspense fallback={<Cargando filas={6} />}><Grada /></Suspense>} />
+          <Route path="/tienda"         element={<Suspense fallback={<Cargando filas={6} />}><Tienda /></Suspense>} />
           <Route path="/perfil"         element={<Perfil />} />
           <Route path="/perfil/:id"     element={<Perfil />} />
           <Route path="/entrar"         element={<Entrar />} />
@@ -156,6 +161,8 @@ export default function App() {
               : sesion.cargando ? <Cargando filas={4} /> : <Navigate to={sesion.user ? '/' : '/entrar'} replace />
           }>
             <Route index element={<Navigate to="/admin/participantes" replace />} />
+            <Route path="noticias"      element={<NoticiasAdmin />} />
+            <Route path="puntos"        element={<PuntosAdmin />} />
             <Route path="participantes" element={<Participantes />} />
             <Route path="cuentas"       element={<Cuentas />} />
             <Route path="crear"         element={<CrearQuiniela />} />

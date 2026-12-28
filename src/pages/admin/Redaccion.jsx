@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useCuentasSinFicha } from '../../lib/avisos.js'
 
 const APARTADOS = [
+  { a: '/admin/noticias',      txt: 'Noticias' },
   { a: '/admin/participantes', txt: 'Participantes' },
   { a: '/admin/cuentas',       txt: 'Cuentas' },
   { a: '/admin/crear',         txt: 'Crear quiniela' },
@@ -10,6 +11,7 @@ const APARTADOS = [
   { a: '/admin/caja',          txt: 'Caja' },
   { a: '/admin/importar',      txt: 'Importar Excel' },
   { a: '/admin/mensajes',      txt: 'Mensajes' },
+  { a: '/admin/puntos',        txt: 'Puntos y tienda' },
 ]
 
 /**

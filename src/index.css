@@ -671,3 +671,116 @@ select:focus, input:focus, textarea:focus { outline: 2px solid var(--rojo); outl
   font-family: var(--mono); font-size: 10px; text-transform: uppercase;
   letter-spacing: .06em; color: var(--tinta-3);
 }
+
+/* La foto con el complemento de la cabeza del muñeco encima. */
+.avatar-con-adorno { position: relative; display: inline-flex; flex-shrink: 0; }
+
+/* --- El podio y el vestuario: los muñecos en orden de la clasificación --- */
+.podio {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end;
+  gap: 6px; max-width: 560px; margin: 18px auto 0;
+}
+.podio-puesto {
+  display: grid; justify-items: center; gap: 2px; color: var(--tinta);
+  text-decoration: none; min-width: 0;
+}
+.podio-puesto svg { max-width: 100%; height: auto; }
+.podio-nombre {
+  font-family: var(--serif); font-size: 18px; line-height: 1.1; text-align: center;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.podio-puesto.p1 .podio-nombre { font-size: 21px; }
+.podio-dato { font-family: var(--mono); font-size: 11px; color: var(--tinta-3); }
+.podio-escalon {
+  width: 100%; margin: -4px 0 6px; display: grid; place-items: start center;
+  background: var(--papel-3); border-top: 3px solid var(--regla-fuerte);
+  font-family: var(--serif); font-size: 30px; color: var(--tinta-2); padding-top: 6px;
+}
+.podio-puesto.p1 .podio-escalon { height: 92px; background: var(--oro-suave); border-top-color: var(--oro); color: var(--oro); }
+.podio-puesto.p2 .podio-escalon { height: 66px; }
+.podio-puesto.p3 .podio-escalon { height: 46px; }
+.podio-puesto:hover .podio-nombre { color: var(--rojo); }
+
+.vestuario {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 14px 8px; padding: 18px 0 6px;
+}
+.vestuario-muneco {
+  display: grid; justify-items: center; gap: 2px; color: var(--tinta);
+  text-decoration: none; min-width: 0;
+}
+.vestuario-nombre {
+  font-size: 13px; font-weight: 600; text-align: center; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vestuario-puesto { font-family: var(--mono); font-weight: 400; color: var(--tinta-3); margin-right: 4px; }
+.vestuario-dato { font-family: var(--mono); font-size: 10.5px; color: var(--tinta-3); }
+.vestuario-muneco:hover .vestuario-nombre { color: var(--rojo); }
+
+/* --- Noticias --- */
+.noticias { display: grid; gap: 0; }
+.noticia { padding: 20px 0 22px; border-bottom: 1px solid var(--regla); }
+.noticia:last-child { border-bottom: 0; }
+.noticia-cabecera { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.noticia-cabecera .antetitulo { display: inline; }
+.noticia-cabecera time { font-size: 12px; color: var(--tinta-3); }
+.noticia-titular {
+  font-family: var(--serif); font-weight: 400; font-size: 27px; line-height: 1.08;
+  margin: 6px 0 0; letter-spacing: -.005em;
+}
+.noticia.grande .noticia-titular { font-size: clamp(30px, 5vw, 40px); }
+.noticia-cuerpo { max-width: 68ch; color: var(--tinta-2); font-size: 15.5px; line-height: 1.6; }
+.noticia-cuerpo p { margin: 12px 0 0; }
+.noticia-cuerpo ul { margin: 12px 0 0; padding-left: 20px; }
+.noticia-cuerpo li { margin: 4px 0; }
+.noticia-cuerpo a { color: var(--rojo); }
+.noticia.grande .noticia-cuerpo { font-size: 16.5px; }
+
+/* --- La tienda --- */
+.tienda { display: grid; gap: 24px; align-items: start; padding-top: 18px; }
+@media (min-width: 860px) { .tienda { grid-template-columns: 260px minmax(0, 1fr); } }
+.probador {
+  display: grid; justify-items: center; gap: 10px; padding: 16px;
+  border: 1px solid var(--regla-fuerte); background: var(--papel);
+}
+@media (min-width: 860px) { .probador { position: sticky; top: 12px; } }
+.probador-puntos { font-family: var(--serif); font-size: 30px; line-height: 1; }
+.probador-puntos small { font-family: var(--sans); font-size: 12px; color: var(--tinta-3); margin-left: 4px; }
+.probador-aviso { font-size: 12.5px; color: var(--tinta-3); text-align: center; }
+.estanteria { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; padding: 14px 0; }
+.articulo {
+  display: grid; justify-items: center; align-content: start; gap: 4px; padding: 10px 8px;
+  border: 1px solid var(--regla); background: var(--papel); text-align: center;
+  font: inherit; letter-spacing: 0; text-transform: none; color: var(--tinta); cursor: pointer;
+}
+.articulo:hover:not(:disabled) { background: var(--papel-2); color: var(--tinta); }
+.articulo.probando { border-color: var(--rojo); box-shadow: inset 0 0 0 1px var(--rojo); background: var(--rojo-suave); }
+.articulo.puesto-ya { border-color: var(--verde); box-shadow: inset 0 0 0 1px var(--verde); }
+.articulo-nombre { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.articulo-nota { font-size: 11.5px; color: var(--tinta-3); line-height: 1.3; }
+.articulo-precio { font-family: var(--mono); font-size: 12px; color: var(--tinta-2); }
+.articulo-precio.tuyo { color: var(--verde); font-weight: 600; }
+.articulo-precio.caro { color: var(--tinta-3); }
+.muestras { display: flex; gap: 6px; flex-wrap: wrap; }
+.muestra {
+  width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 2px solid var(--papel);
+  box-shadow: 0 0 0 1px var(--regla-fuerte); cursor: pointer;
+}
+.muestra.elegida { box-shadow: 0 0 0 2px var(--rojo); }
+.muestra:hover:not(:disabled) { opacity: .85; }
+.basicos { display: grid; gap: 16px; padding: 16px 0; }
+.basicos .fila { display: grid; gap: 6px; }
+/* En el móvil el probador va debajo de los estantes, pegado al borde de
+   abajo de la pantalla y en pequeño: así se ve el muñeco mientras se eligen
+   cosas. (Arriba chocaría con la cabecera, que también se queda pegada.) */
+@media (max-width: 859px) {
+  .probador {
+    order: 2; position: sticky; bottom: 0; z-index: 5;
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, .08);
+    grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center;
+    gap: 4px 12px; padding: 8px 12px;
+  }
+  .probador > svg { grid-row: span 4; height: 132px; width: auto; }
+  .probador-puntos { font-size: 24px; }
+  .probador-aviso { text-align: left; }
+}

@@ -10,6 +10,8 @@ import {
   Portada, Destacado, CifraMenor, Seccion, Ganador, Dinero, Avatar,
 } from '../components/ui.jsx'
 import CambiarFoto from '../components/CambiarFoto.jsx'
+import Muneco from '../components/Muneco.jsx'
+import { ARTICULO } from '../lib/tienda.js'
 import { euros, fechaCorta, decimal } from '../lib/formato.js'
 import { titularPerfil } from '../lib/titulares.js'
 
@@ -63,7 +65,7 @@ export default function Perfil() {
       <Portada
         antetitulo={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-            <Avatar nombre={jugador.nombre} foto={jugador.avatar_url} tamano={24}
+            <Avatar nombre={jugador.nombre} foto={jugador.avatar_url} tamano={24} adorno={jugador.muneco?.cabeza}
                     style={{ borderColor: 'var(--rojo)', color: 'var(--rojo)' }} />
             Expediente
           </span>
@@ -84,6 +86,28 @@ export default function Perfil() {
                      nota={victorias ? 'Con premio en el bolsillo' : 'Todavía ninguna'} />
         </div>
       </Portada>
+
+      <Seccion titulo={esPropio ? 'Tu muñeco' : 'Su muñeco'}
+               accion={esPropio ? <Link to="/tienda" className="boton principal" style={{ fontSize: 12, padding: '6px 12px' }}>Vestirlo en la tienda</Link> : undefined}>
+        <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', padding: '16px 0' }}>
+          <Muneco muneco={jugador.muneco} alto={220} titulo={`El muñeco de ${jugador.nombre}`} />
+          <div style={{ display: 'grid', gap: 6, flex: '1 1 220px', maxWidth: 420 }}>
+            {(() => {
+              const lleva = Object.values(jugador.muneco ?? {}).map(id => ARTICULO[id]).filter(Boolean)
+              return lleva.length ? (
+                <>
+                  <span className="rotulo">Lleva</span>
+                  <span style={{ color: 'var(--tinta-2)' }}>{lleva.map(a => a.nombre).join(' · ')}</span>
+                </>
+              ) : (
+                <span style={{ color: 'var(--tinta-3)' }}>
+                  {esPropio ? 'Va de serie: camiseta y pantalón corto. En la tienda puedes cambiarle el pelo gratis y comprarle de todo.' : 'Va de serie, con su camiseta y su pantalón corto.'}
+                </span>
+              )
+            })()}
+          </div>
+        </div>
+      </Seccion>
 
       {esPropio && (
         <EditorPerfil key={jugador.id} jugador={jugador} alGuardar={() => setRecarga(n => n + 1)} />
@@ -224,8 +248,8 @@ function EditorPerfil({ jugador, alGuardar }) {
   return (
     <Seccion titulo="Tu perfil" nota="Así te ve el resto de la oficina">
       <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center', padding: '16px 0' }}>
-        <div style={{ display: 'grid', gap: 10, justifyItems: 'center' }}>
-          <Avatar nombre={jugador.nombre} foto={jugador.avatar_url} tamano={88} />
+        <div style={{ display: 'grid', gap: 10, justifyItems: 'center', paddingTop: jugador.muneco?.cabeza ? 40 : 0 }}>
+          <Avatar nombre={jugador.nombre} foto={jugador.avatar_url} tamano={88} adorno={jugador.muneco?.cabeza} />
           <CambiarFoto playerId={jugador.id} tieneFoto={!!jugador.avatar_url}
                        alCambiar={fotoCambiada} alFallar={fallo} />
         </div>
